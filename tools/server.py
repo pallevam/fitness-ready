@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import duckdb
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
@@ -124,6 +124,8 @@ def health(conn: duckdb.DuckDBPyConnection = Depends(get_conn)) -> dict[str, Any
         "db": str(db_path()),
         "rows": counts,
         "latest_date": latest.isoformat() if latest else None,
+        "sources": queries.data_sources(conn),
+        **queries.data_coverage(conn),
     }
 
 
@@ -202,6 +204,8 @@ class JournalEntry(BaseModel):
     note: str | None = None
     activity_id: int | str | None = Field(
         default=None, description="rpe only: the session it rates; omit if that day had one session")
+    source: Literal["chat", "form"] = Field(
+        default="chat", description="form: typed into the dashboard's journal by the user")
 
 
 def _sessions_on(conn: duckdb.DuckDBPyConnection, day: date) -> list[dict[str, Any]]:
@@ -243,7 +247,7 @@ def log_note(
                 "and put any words in note."))
     try:
         return journal.log_note(conn, entry.day, entry.kind, value, entry.note,
-                                activity_id=activity_id,
+                                activity_id=activity_id, source=entry.source,
                                 sessions=_sessions_on(wearable, entry.day))
     except journal.JournalError as error:
         raise HTTPException(status_code=422, detail=str(error))
@@ -270,7 +274,26 @@ def get_journal(
 
 
 # ---------------------------------------------------------------- dashboard
-# Error bodies here are read by a person in the chat panel, not by the agent.
+# Error bodies here are read by a person on the page, not by the agent.
+
+@app.get("/dashboard/readiness_history", summary="The readiness verdict for each recent day")
+def readiness_history(
+    end_date: date,
+    days: int = Query(default=28, ge=1, le=60),
+    inputs: bool = Query(default=False, description="Also return each day's readiness inputs"),
+    conn: duckdb.DuckDBPyConnection = Depends(get_conn),
+) -> dict[str, Any]:
+    return queries.get_readiness_history(conn, end_date, days, inputs)
+
+
+@app.get("/dashboard/fitness", summary="VO2 max and fitness age readings")
+def fitness(
+    as_of: date,
+    days: int = Query(default=182, ge=1, le=MAX_RANGE_DAYS),
+    conn: duckdb.DuckDBPyConnection = Depends(get_conn),
+) -> dict[str, Any]:
+    return queries.get_fitness(conn, as_of, days)
+
 
 class ChatTurn(BaseModel):
     session_id: str = Field(min_length=1, max_length=100)

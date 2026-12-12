@@ -24,6 +24,25 @@ Usability before monetisation; resources are not the constraint.
 
 Newest first. One line per decision: date, decision, why, what it rules out.
 
+- **12 Dec:** **Ready's identity is four bars cut by one line, on a canvas that behaves
+  like a material.** The logo at full size is the readiness display; a failed check is an
+  open bar. Why: the structure worked but could have belonged to a finance app. Three
+  directions were rendered and scored (`design/ready-interface.md`, Identity). Also:
+  "usual" now has one meaning everywhere, the middle four days in five of 28, after the
+  page contradicted itself. Rules out white cards on grey, dark mode for now, and colour
+  as the only sign of a verdict.
+- **12 Dec:** **the dashboard is one timeline with the four checks as its readout.**
+  Every daily measure shares one axis and one cursor, opening on a single day drawn
+  on the clock. Why: the old page had six charts on six time axes, so seeing sleep
+  around a hard session meant remembering one while scrolling to another. Three
+  concepts were scored (instrument, timeline, training ledger); the first two are
+  combined. A passing check now shows evidence that disagrees with it, such as a
+  short night that scored well. Plain-language summaries stay in full view (F3: a
+  number with no reason frustrates). Rules out a numeric readiness score, causal
+  claims on the page, and a permanent chat column. Reasons and rules:
+  `design/ready-interface.md`. Revised the same day after use: one page of cards in
+  reading order (readiness, sessions, heart, sleep, the rest), each opening with a
+  summary that says something its numbers don't. Rules out separate pages.
 - **25 Nov:** **the first real build is the founder's own coach on `engine/`, in
   this order:** (1) apply for Garmin's Personal API key; (2) move the engine's Garmin
   adapter to the official API and deploy it as a custom connector in the founder's

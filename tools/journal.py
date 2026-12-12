@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS journal (
   value     DOUBLE,              -- on the kind's scale; NULL for kinds without one
   note      VARCHAR,             -- the user's own words, short
   logged_at TIMESTAMP NOT NULL,
-  source    VARCHAR NOT NULL,    -- chat
+  source    VARCHAR NOT NULL,    -- chat | form (the dashboard's journal page)
   activity_id BIGINT             -- rpe only: the session it rates; NULL if the watch did not record it
 );
 ALTER TABLE journal ADD COLUMN IF NOT EXISTS activity_id BIGINT;

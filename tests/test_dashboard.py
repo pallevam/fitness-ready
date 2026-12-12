@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
+import subprocess
 import urllib.error
 
 import pytest
@@ -28,15 +30,72 @@ def test_the_browser_rechecks_the_pages_files_on_every_load(client):
 
 def test_the_page_makes_no_outside_request(client):
     """Health data stays on this machine, so its fonts and scripts come from here too."""
-    for path in ("/", "/styles.css", "/app.js"):
+    files = [p.name for p in (REPO_ROOT / "web").iterdir() if p.suffix in (".js", ".css")]
+    assert {"app.js", "styles.css", "insights.js", "timeline.js"} <= set(files)
+    for path in ("/", *(f"/{name}" for name in files)):
         text = client.get(path).text.replace("http://www.w3.org/2000/svg", "")
         assert "http://" not in text and "https://" not in text, path
-    assert client.get("/fonts/besley.woff2").status_code == 200
-    assert client.get("/fonts/archivo.woff2").status_code == 200
+    assert client.get("/fonts/instrument-sans.woff2").status_code == 200
+    assert client.get("/fonts/plex-mono.woff2").status_code == 200
 
 
 def test_tool_routes_still_win_over_the_static_mount(client):
     assert client.get("/health").json()["status"] == "ok"
+
+
+def test_readiness_history_is_the_rubric_run_once_per_day(client):
+    body = client.get("/dashboard/readiness_history", params={"end_date": "2026-09-13", "days": 5}).json()
+    assert [r["date"] for r in body["rows"]] == [f"2026-09-{d:02d}" for d in range(9, 14)]
+    for row in body["rows"]:
+        verdict = client.get("/tools/get_readiness_inputs", params={"date": row["date"]}).json()["verdict"]
+        assert (row["colour"], row["failed"], row["missing"]) == (verdict["colour"], verdict["failed"], verdict["missing"])
+    too_long = client.get("/dashboard/readiness_history", params={"end_date": "2026-09-13", "days": 61})
+    assert too_long.status_code == 422
+
+
+def test_readiness_history_can_carry_each_days_inputs(client):
+    """The page moves between days without asking again, so they must match the tool's own."""
+    params = {"end_date": "2026-09-13", "days": 2, "inputs": True}
+    for row in client.get("/dashboard/readiness_history", params=params).json()["rows"]:
+        assert row["inputs"] == client.get("/tools/get_readiness_inputs", params={"date": row["date"]}).json()
+    plain = client.get("/dashboard/readiness_history", params={"end_date": "2026-09-13", "days": 2}).json()
+    assert all("inputs" not in row for row in plain["rows"])
+
+
+def test_health_says_how_far_back_the_data_goes_and_when_it_was_loaded(client):
+    body = client.get("/health").json()
+    assert body["earliest_date"] < body["latest_date"]
+    assert body["loaded_at"]
+
+
+def test_an_entry_typed_on_the_page_is_not_recorded_as_chat(client, journal_file):
+    import duckdb
+
+    entry = {"date": "2026-09-12", "kind": "soreness", "value": 3}
+    assert client.post("/tools/log_note", json={**entry, "source": "form"}).status_code == 200
+    assert client.post("/tools/log_note", json={**entry, "value": 4}).status_code == 200
+    assert client.post("/tools/log_note", json={**entry, "value": 5, "source": "elsewhere"}).status_code == 422
+    with duckdb.connect(str(journal_file), read_only=True) as conn:
+        assert conn.execute("SELECT value, source FROM journal ORDER BY value").fetchall() == [(3.0, "form"), (4.0, "chat")]
+
+
+def test_fitness_readings_stop_at_the_day_shown(client):
+    body = client.get("/dashboard/fitness", params={"as_of": "2026-08-01", "days": 60}).json()
+    for metric in ("vo2max", "fitness_age"):
+        dates = [r["date"] for r in body[metric]]
+        assert dates and dates == sorted(dates)
+        assert "2026-06-03" <= dates[0] and dates[-1] <= "2026-08-01"
+
+
+def test_health_names_the_watch_the_data_came_from(client):
+    assert client.get("/health").json()["sources"] == ["garmin"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the page's own code")
+def test_the_pages_summaries():
+    """web/insights.js, on rows whose answers are known: tests/insights.test.mjs."""
+    run = subprocess.run(["node", "--test", "tests/insights.test.mjs"], cwd=REPO_ROOT, capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
 
 
 def test_chat_relays_one_message_and_the_agents_reply(client, monkeypatch):

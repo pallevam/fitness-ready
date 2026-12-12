@@ -11,7 +11,7 @@ the source of truth; this file is how to run it.
 ## Layout
 
 ```
-loader/    Garmin export or API pull -> DuckDB
+loader/    Garmin export or API pull, or a Samsung Health export -> DuckDB
 fetcher/   Garmin Connect API client and daily pull
 tools/     the named HTTP tools the agent calls, and the journal it writes
 web/       the dashboard and chat panel, served by the tools server at /
@@ -60,6 +60,45 @@ export data for the same day or activity converge on the same row.
 
 `raw/` and `*.duckdb` are gitignored. This is personal health data; keep it that
 way.
+
+## A Samsung watch
+
+```bash
+python -m loader.load_samsung ~/Downloads/samsung-export.zip --zone4 153
+WEARABLE_DB=wearable-samsung.duckdb make serve
+```
+
+On the phone: Samsung Health → ⋮ → Settings → Download personal data. The result
+is in My Files → Downloads → Samsung Health; compress that folder and copy it
+over. `--zone4` is where your heart-rate zone 4 starts: 20 minutes above it makes
+a session hard (Samsung Health shows your zones on a workout). For Docker, set
+`WEARABLE_DB_FILE=./wearable-samsung.duckdb` in `.env`.
+
+**No real export has been through this yet.** The layout comes from public parsers
+of other people's exports; the exercise and sleep-stage codes from Samsung's SDK
+reference. Compare a night and a session with the app before trusting the rest.
+
+| | From a Samsung export |
+|---|---|
+| Sleep, stages and score; breathing; blood oxygen | Yes |
+| Overnight HRV | Yes, but no baseline band, so readiness rests on the other three checks |
+| Resting HR | Worked out: the lowest half-hour average overnight |
+| Sessions, and whether they were hard | Yes, from the heart-rate trace |
+| Steps, stress, active calories | Yes |
+| Body Battery, training effect, recovery time | No. Recovery falls back on the assumed 24 h |
+
+Samsung data has its own database, and loading it over Garmin data is refused:
+one baseline across two watches reads a change of watch as a change in you.
+
+Why the export, when there are live routes:
+
+| Route | Daily sync | Overnight HRV | Needs |
+|---|---|---|---|
+| Personal-data export (built) | No, by hand | Yes | Nothing |
+| Health Connect | Yes | Not among the types Samsung says it syncs | An Android app of ours, or a third-party one |
+| Samsung Health Data SDK | Yes | No such type | An Android app; Samsung's partnership to distribute it |
+
+The coach's prompts and the loader's reminders still speak of Garmin.
 
 ## What the data can and cannot do
 
@@ -130,20 +169,44 @@ tools once).
 
 ## The dashboard
 
-<http://localhost:8000> (or `make serve` without Docker) is a dashboard and a
-chat with the agent, side by side. It is static files in `web/`, with no build
-step, and every number on it comes from the same tools the agent calls: the
-readiness verdict and its four checks, sleep stages and the last 14 nights,
-HRV against Garmin's baseline band, resting HR against its 30-day mean, the
-sessions of the last two weeks with any logged effort, the journal, and the data
-gaps. It never recomputes the rubric. The week strip moves the whole page to an
-earlier day.
+<http://localhost:8000> (or `make serve` without Docker). It is static files in
+`web/`, with no build step and no library, and every number on it comes from the
+same tools the agent calls. It never recomputes the rubric.
 
-It is drawn as a field log: each check is a reading against the range the rubric
-accepts, each night is a core sample with deep sleep at the bottom, and hatching
-marks anything the watch recorded badly or not at all. It follows the system's
-light or dark setting. The two typefaces (Besley and Archivo, both under the SIL
-Open Font License) are in `web/fonts/`, so the page makes no outside request.
+It is one page of seven sections, in the order they are read:
+
+| Section | What it answers first |
+|---|---|
+| Readiness | Can I train hard today, and which check says no? |
+| Fitness sessions | How much this week, against a usual one? |
+| Heart | Has anything moved by more than it usually does? |
+| Sleep | Last night, and how far short of seven hours the week is |
+| The rest of the day | Is any reading outside my usual range? |
+| Your usual week | Where do weekends differ? |
+| Journal | A form to log what the watch can't see, and what I've logged |
+
+The dial at the top tunes the day: drag the scale, click a day on it, or use the arrow
+keys. The figures beside it set how much time to show. It opens on one day. At 7, 28 or
+90 days each section shows its history on the same axis, with one cursor through them
+all; `Table` shows the same days as text. The address holds the day and the range.
+
+Sentences sit beside the evidence they are about. Each names what it rests on and isn't
+said when there are too few days. `web/insights.js` works them out (`make test` checks it
+if Node is installed) and `web/words.js` phrases them. They make no claim about causes.
+Correlations belong to the engine's `get_patterns` (decision log, 25 Nov).
+
+Reading the marks: readiness is four bars, one per check, always in the order sleep, HRV,
+resting HR, recovery. Solid passed, open failed, dashed missing. In a chart, a night that
+passed is a filled bar, one that failed is open, one the watch flagged is hatched. A dash
+on the floor of a track is a missing reading. Nothing is drawn as zero or bridged.
+"Usual" always means the middle four days in five of the last 28.
+
+The background takes a trace of the pinned day's verdict. The words and the bars always
+say the same thing, and a switch at the foot of the page turns it off.
+
+The reasons are in `design/ready-interface.md`. The two typefaces (Instrument Sans
+and IBM Plex Mono, both under the SIL Open Font License) are in `web/fonts/`, so
+the page makes no outside request.
 
 The chat box posts to `/chat` on the tools server, which forwards it to the
 agent's chat trigger in n8n (`N8N_CHAT_URL`). That webhook answers only while

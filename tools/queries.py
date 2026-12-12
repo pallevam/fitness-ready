@@ -318,6 +318,52 @@ def get_readiness_inputs(conn: duckdb.DuckDBPyConnection, as_of: date | None = N
     }
 
 
+# ------------------------------------------------------------- the dashboard
+# Read by the page, not offered to the agent. Neither adds a rule: the history is
+# the readiness rubric run once per day, and the fitness rows are as stored.
+
+def get_readiness_history(conn: duckdb.DuckDBPyConnection, end_date: date, days: int,
+                          inputs: bool = False) -> dict[str, Any]:
+    """The verdict for each of the last `days` days, oldest first.
+
+    With `inputs`, each row also carries that day's whole readiness bundle, so the
+    page can move between days without asking again.
+    """
+    rows = []
+    for day in derived.date_range(end_date - timedelta(days=days - 1), end_date):
+        bundle = get_readiness_inputs(conn, as_of=day)
+        verdict = bundle["verdict"]
+        rows.append({"date": day.isoformat(), "colour": verdict["colour"],
+                     "failed": verdict["failed"], "missing": verdict["missing"],
+                     **({"inputs": bundle} if inputs else {})})
+    return {"end_date": end_date.isoformat(), "days": days, "rows": rows}
+
+
+def get_fitness(conn: duckdb.DuckDBPyConnection, as_of: date, days: int) -> dict[str, Any]:
+    """VO2 max and fitness age readings, oldest first. The watch updates them only now and then."""
+    rows = _rows(
+        conn,
+        "SELECT date, metric, value FROM user_metrics "
+        "WHERE date BETWEEN ? AND ? AND metric IN ('vo2max', 'fitness_age') ORDER BY date",
+        (as_of - timedelta(days=days - 1), as_of),
+    )
+    return {"as_of": as_of.isoformat(), "days": days,
+            **{metric: [{"date": r["date"], "value": r["value"]} for r in rows if r["metric"] == metric]
+               for metric in ("vo2max", "fitness_age")}}
+
+
+def data_coverage(conn: duckdb.DuckDBPyConnection) -> dict[str, str | None]:
+    """The first day with daily rows, and when the newest row was loaded here."""
+    row = _one(conn, "SELECT min(date) AS earliest_date, max(loaded_at) AS loaded_at FROM daily") or {}
+    return {"earliest_date": row.get("earliest_date"), "loaded_at": row.get("loaded_at")}
+
+
+def data_sources(conn: duckdb.DuckDBPyConnection) -> list[str]:
+    """Which vendors the daily rows came from, e.g. ['garmin']."""
+    return [r["source"] for r in _rows(
+        conn, "SELECT DISTINCT source FROM daily WHERE source IS NOT NULL ORDER BY source")]
+
+
 # ------------------------------------------------------------------ internals
 
 def _hrv_mean(conn: duckdb.DuckDBPyConnection, as_of: date, window_days: int) -> float | None:

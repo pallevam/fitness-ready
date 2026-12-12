@@ -1,10 +1,13 @@
-.PHONY: help load inventory serve test probe pull load-api stack clean
+.PHONY: help load load-samsung inventory serve test probe pull load-api stack clean
 
 help:
 	@grep -E '^[a-z-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
 
 load:      ## Load the real account export in raw/export into wearable-real.duckdb
 	python -m loader.load_garmin raw/export --db wearable-real.duckdb
+
+load-samsung: ## Load a Samsung Health export: make load-samsung EXPORT=path ZONE4=153
+	python -m loader.load_samsung "$(EXPORT)" --zone4 $(ZONE4)
 
 inventory: ## List export files and their field mapping
 	python -m loader.inventory raw/export

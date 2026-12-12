@@ -189,12 +189,13 @@ def _user_metric_rows(flat: dict[str, Any]) -> tuple[list[dict[str, Any]], set[s
 
 # ----------------------------------------------------------------- writing
 
-def _upsert(conn: duckdb.DuckDBPyConnection, table: str, rows: list[dict[str, Any]], loaded_at: datetime) -> int:
+def _upsert(conn: duckdb.DuckDBPyConnection, table: str, rows: list[dict[str, Any]], loaded_at: datetime,
+            source: str = "garmin") -> int:
     if not rows:
         return 0
     columns = TABLE_COLUMNS[table]
     payload = [
-        tuple(row.get(column) for column in columns) + ("garmin", loaded_at)
+        tuple(row.get(column) for column in columns) + (source, loaded_at)
         for row in rows
     ]
     placeholders = ", ".join("?" * (len(columns) + 2))

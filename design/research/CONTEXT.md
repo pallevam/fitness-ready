@@ -8,7 +8,7 @@ and cite its findings rather than intuition.
 - **Raw tagged items** are in `design/research/<source>.jsonl`; per-source write-ups
   in `design/research/<source>.md`.
 
-**Last updated:** 8 Dec 2026. **Evidence base:** 939 tagged public complaints, plus
+**Last updated:** 12 Dec 2026. **Evidence base:** 939 tagged public complaints, plus
 one founder's 10 weeks of daily use.
 
 ## Findings
@@ -48,6 +48,8 @@ source is strong, **Low** when it is suggestive.
 | **No published survey measures** whether wearable users want to correct wrong data, or how many insist on local-only AI. The discovery form (`discovery-form.gs`) is our only evidence for both. | Verified absence (Nov 2026 search) | `reports/Wearable user discovery form.md` |
 | Free open-source MCP servers on Garmin's Personal API already exist. | Verified | `garmin_api_terms.md` |
 | **There is little public sleep data for Indian adults.** The only open device dataset found is sleepdata.org's "Urban Poor in India": actigraphy from low-income adults in Chennai, 2017–19. LASI (adults 45+) and the 2024 Time Use Survey give self-reported sleep. Oura's 2026 India report gives averages only (6 h 28 min a night) and no data. Nothing turned up on Kaggle or Strava. | Verified (Nov 2026 search) | [sleepdata.org](https://sleepdata.org/datasets/urbanpoor), [IIPS LASI](https://iipsindia.ac.in/node/6702) |
+| **Samsung Health's live routes leave out HRV.** Its published Health Connect mapping covers sleep with stages, heart rate, exercise, VO2 max, SpO2 and steps, with no HRV, resting HR or sleep score. The Samsung Health Data SDK (1.1.0, Mar 2026) adds the Energy score but has no HRV type; its developer mode is for testing only, and write access and distribution need a partnership. | Verified (Samsung pages) | [Health Connect mapping](https://developer.samsung.com/health/blog/en/accessing-samsung-health-data-through-health-connect), [SDK types](https://developer.samsung.com/health/data/guide/features/data-types.html), [developer mode](https://developer.samsung.com/health/data/guide/developer-mode.html) |
+| **Samsung's manual export does carry overnight HRV** (RMSSD, in JSON files beside the CSVs). Samsung doesn't document the format. Accounts of it disagree on whether CSV times are UTC or local; the one that checked against the epoch times inside the JSON found UTC. | Secondary (public parsers); not yet tried on a real export here | `loader/load_samsung.py`, [samsung-sleep-analyzer](https://github.com/oleg-aristeev/samsung-sleep-analyzer/blob/main/docs/DATA_GUIDE.md) |
 | The vívoactive 5's FIT files carry undocumented message 140, which holds aerobic and anaerobic TE, recovery minutes and VO2 max that the Garmin app doesn't show. | Verified on 7 activities | this repo, 21 Oct 2026 |
 
 ## Method and caveats
@@ -89,6 +91,9 @@ source is strong, **Low** when it is suggestive.
 - Keep the file under about two pages. Detail belongs in the per-source files.
 
 ## Change log
+
+- **12 Dec 2026:** what each Samsung Health route carries, from Samsung's developer
+  pages: HRV only comes with the manual export.
 
 - **8 Dec 2026:** F12 (context the watch can't see, and the food-to-sleep gap) and F13
   (the coach's own meaning errors), from a month of daily coaching. Added India sleep
